@@ -278,6 +278,9 @@ _TEMP = {
     ("kelvin", "rankine"): kelvin_to_rankine,
 }
 
+_TO_K = {"c": celsius_to_kelvin, "f": fahrenheit_to_kelvin, "r": rankine_to_kelvin, "k": float}
+_FROM_K = {"c": kelvin_to_celsius, "f": kelvin_to_fahrenheit, "r": kelvin_to_rankine, "k": float}
+
 _DENSITY = {
     ("g/cm3", "kg/m3"): g_cm3_to_kg_m3,
     ("kg/m3", "g/cm3"): kg_m3_to_g_cm3,
@@ -344,6 +347,10 @@ def convert(value: SupportsFloat, from_unit: str, to_unit: str) -> float:
         fn = table.get((fr, to))
         if fn is not None:
             return fn(value)
+
+    # Any temperature pair: compose through Kelvin.
+    if fr in _TO_K and to in _FROM_K:
+        return _FROM_K[to](_TO_K[fr](value))
 
     raise ValueError(
         f"Unsupported conversion {from_unit!r} → {to_unit!r}. "

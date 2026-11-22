@@ -43,3 +43,36 @@ def test_performance_si_fields() -> None:
     assert r.bulk_density_kg_m3 is not None and r.bulk_density_kg_m3 > 500
     assert r.ve_vac_shifting > 1000
     assert r.chamber is not None and r.chamber.pressure_pa > 1e6
+
+
+def test_temperature_to_kelvin() -> None:
+    import pytest
+
+    assert convert(0, "C", "K") == 273.15
+    assert convert(32, "F", "K") == pytest.approx(273.15)
+    assert convert(491.67, "R", "K") == pytest.approx(273.15)
+
+
+def test_temperature_roundtrip() -> None:
+    import pytest
+
+    for k in (1.0, 273.15, 3500.0):
+        for u in ("C", "F", "R"):
+            assert convert(convert(k, "K", u), u, "K") == pytest.approx(k)
+
+
+def test_temperature_direct_pairs() -> None:
+    import pytest
+
+    assert convert(100, "C", "F") == pytest.approx(212.0)
+    assert convert(212, "F", "C") == pytest.approx(100.0)
+    assert convert(0, "C", "R") == pytest.approx(491.67)
+    assert convert(32, "F", "R") == pytest.approx(491.67)
+    assert convert(491.67, "R", "F") == pytest.approx(32.0)
+
+
+def test_temperature_unsupported() -> None:
+    import pytest
+
+    with pytest.raises(ValueError):
+        convert(1, "bar", "K")
