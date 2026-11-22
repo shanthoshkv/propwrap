@@ -2,8 +2,6 @@
 
 **Typed propellant thermochemistry for liquid rockets** — a clean Python API over [NASA CEA](https://www1.grc.nasa.gov/research-and-engineering/ceaweb/) (via [RocketCEA](https://rocketcea.readthedocs.io/)) with optional [Cantera](https://cantera.org/) cross-checks.
 
-![demo](docs/demo.gif)
-
 ```bash
 pip install propwrap
 ```
