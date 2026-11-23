@@ -1,0 +1,166 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+\lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single,language=Python}
+\renewcommand{\figureautorefname}{Fig.}
+\renewcommand{\tableautorefname}{Table}
+\renewcommand{\sectionautorefname}{Section}
+
+\title{\texttt{propwrap}: a typed, SI-native Python interface to NASA CEA\\for liquid bipropellant rocket thermochemistry}
+\author{Shanthosh K V\\
+\small RV College of Engineering, Bengaluru, India\\
+\small \url{https://github.com/shanthoshkv/propwrap}}
+\date{23 November 2026 \quad (software version 0.2.0)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Almost every liquid-rocket design starts with the same question: which fuel and oxidizer, and at what mixture ratio? NASA's CEA program answers it well, but using it from a script means writing text input decks, parsing text output, and keeping track of psia, Rankine and ft/s. I built \texttt{propwrap}, a small open-source Python library that sits on top of CEA (through RocketCEA) and returns results in SI units as typed, validated objects. It can evaluate a single operating point, sweep mixture ratio and chamber pressure, compare propellant pairs each at its own optimum mixture ratio, handle custom propellants and blends, and do first-cut engine sizing with altitude and throttle tables. A command-line interface and optional Cantera cross-checks are included. This paper describes the design, shows a few worked results for RP-1/LOX and three other propellant pairs, and explains what the validation tests do and do not show. \texttt{propwrap} reports ideal theoretical performance only and is not meant for flight certification. It is MIT-licensed and installable from PyPI.
+\end{abstract}
+
+\noindent\textbf{Keywords:} liquid rocket propulsion; propellant selection; specific impulse; chemical equilibrium; NASA CEA; Python
+
+\section{Introduction}
+The propellant pair is the first real decision in a liquid engine design. It fixes the specific impulse, the characteristic velocity, the flame temperature and the bulk density of the propellants, and the sizes of the nozzle, pumps and tanks all follow from those numbers~\cite{sutton2017}. The usual tool for the thermochemistry is NASA's CEA code~\cite{gordon1994,mcbride1996}. It solves for the equilibrium composition of the combustion gas and then for the expansion through a nozzle.
+
+CEA works, but it was not designed for the way many of us use it now. In my own coursework I kept ending up with the same thing: a half-working CEA script, a spreadsheet of unit conversions, and the lingering worry that a ft/s value had slipped into a column of m/s. Three problems showed up again and again.
+\begin{enumerate}
+  \item \textbf{Units leak.} CEA and RocketCEA use psia, Rankine and ft/s in places, and nothing stops these from mixing with SI values downstream.
+  \item \textbf{Comparisons are unfair.} It is easy to compare two propellants at the same oxidizer-to-fuel ratio $O/F$. But each pair has its own best $O/F$, so a shared value favours whichever pair happens to be close to it.
+  \item \textbf{Results are loose strings and dictionaries.} They are awkward to validate, store, or hand to another program.
+\end{enumerate}
+\texttt{propwrap} is my attempt to fix these three things without rewriting any chemistry. It is a thin, tested layer over CEA.
+
+\section{Background}
+For an ideal nozzle, the effective exhaust velocity follows from the specific impulse,
+\begin{equation}
+  v_e = I_{sp}\, g_0, \qquad g_0 = 9.80665~\mathrm{m\,s^{-2}},
+  \label{eq:ve}
+\end{equation}
+and the vacuum thrust coefficient is the ratio of exhaust velocity to characteristic velocity,
+\begin{equation}
+  C_{F,\mathrm{vac}} = \frac{v_e}{c^*}.
+  \label{eq:cf}
+\end{equation}
+Both relations are exact for the ideal model, which makes them useful as sanity checks (\autoref{sec:validation}). When tank volume matters more than mass, the figure of merit becomes the density impulse $\rho_{\mathrm{bulk}} I_{sp}$, where $\rho_{\mathrm{bulk}}$ is the bulk density of the propellant combination at the chosen $O/F$. CEA supplies $I_{sp}$, $c^*$, temperatures, molecular weight and the isentropic exponent, for either shifting-equilibrium or frozen expansion. \texttt{propwrap} takes all of these from CEA unchanged.
+
+\section{Design}
+\paragraph{Backends.} Only one module talks to RocketCEA~\cite{rocketcea}. It converts SI inputs into CEA's units, asks for both shifting and frozen expansion, and converts the answers back. A second, optional module uses Cantera~\cite{cantera} to cross-check the frozen isentropic exponent over the major species.
+
+\paragraph{Result objects.} Every result is a Pydantic model. Units are part of the field names, invalid inputs are rejected when the object is built, and printing a result gives a readable summary. If an optional dependency is missing, the error message says which package to install.
+
+\paragraph{Workflows.} The \texttt{Mixture} class is the main entry point. It evaluates one point at a given $O/F$, chamber pressure and expansion ratio, scans $O/F$ or pressure, and computes density impulse. The function \texttt{compare\_propellants} runs several pairs, each at its own optimum $O/F$. An engine module adds first-cut thrust sizing, ambient-pressure performance using the US Standard Atmosphere 1976, and throttle tables. A registry holds the built-in propellants and any fuels, oxidizers or blends the user defines.
+
+\paragraph{Interfaces and caching.} The same operations are available from a command-line interface. Plotting is opt-in so that the base install stays light. Results are cached in a local SQLite file keyed on the inputs, so repeating a sweep is fast.
+
+\paragraph{Scope.} I kept the scope narrow on purpose. The library reports ideal, one-dimensional, theoretical performance. Efficiency factors are left to the user, and nozzle contouring, injector design and cooling are not attempted.
+
+\section{Worked results}
+\label{sec:results}
+All results here were produced by version 0.2.0 at a chamber pressure of 70~bar and an expansion ratio of 20. Cryogenic propellants use their default temperatures, for example LOX at 90.17~K. A scan of $O/F$ for RP-1/LOX takes two lines:
+\begin{lstlisting}
+from propwrap import Mixture
+m = Mixture("RP-1", "LOX", fuel_temp_k=298.15, ox_temp_k=90.17)
+scan = m.scan_of((1.8, 3.6, 0.1), pc_bar=70, eps=20)
+\end{lstlisting}
+
+\subsection{Mixture ratio}
+\autoref{fig:ofsweep} shows the result. The vacuum $I_{sp}$ peaks at $O/F = 2.6$ with 343.8~s, which is well on the fuel-rich side of the stoichiometric ratio of 3.40. The chamber temperature keeps climbing past that point and peaks closer to $O/F = 3$, so the hottest flame is not the best-performing one. The shaded band is the gain from letting the composition shift during expansion. At the optimum, the frozen-composition value is 321.8~s, about 22~s lower, which is a large enough gap that it matters which assumption a design study uses.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.82\linewidth]{figures/of_sweep.png}
+  \caption{Mixture-ratio sweep for RP-1/LOX at $P_c = 70$~bar and $\varepsilon = 20$. Solid and dashed blue lines are vacuum $I_{sp}$ with shifting and frozen composition, the green line is sea-level $I_{sp}$, and the orange dashed line is chamber temperature (right axis). The marker is the optimum, and the dotted vertical line is the stoichiometric ratio.}
+  \label{fig:ofsweep}
+\end{figure}
+
+\subsection{Chamber pressure}
+\autoref{fig:ispmap} extends the same calculation over chamber pressure. Raising $P_c$ helps, but the gain flattens out, and the best $O/F$ barely moves: it stays between 2.6 and 2.7 over the whole range from 2 to 20~MPa. In other words, for this propellant pair a single design $O/F$ is a reasonable choice across a wide range of chamber pressures.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.82\linewidth]{figures/isp_map.png}
+  \caption{Vacuum $I_{sp}$ over mixture ratio and chamber pressure for RP-1/LOX at $\varepsilon = 20$, made with one call to \texttt{Mixture.isp\_map}. The dashed line marks the best $O/F$ at each pressure.}
+  \label{fig:ispmap}
+\end{figure}
+
+\subsection{Comparing propellants}
+\autoref{tab:compare} and \autoref{fig:compare} compare four common pairs. Each is evaluated at its own optimum $O/F$ for $I_{sp}$, which is the point of \texttt{compare\_propellants}. LH$_2$/LOX wins easily on $I_{sp}$ and $c^*$, but its bulk density is so low that its density impulse is the smallest of the four, at roughly a third of the RP-1/LOX value. MMH/N$_2$O$_4$ has the lowest $I_{sp}$ and still the highest density impulse. Which of these is ``best'' depends on whether the vehicle is limited by mass or by volume, which is exactly why both numbers are reported.
+
+\begin{table}[t]
+  \centering
+  \caption{Ideal vacuum performance of four propellant pairs at $P_c = 70$~bar and $\varepsilon = 20$, each at its own optimum $O/F$ for $I_{sp}$ (shifting equilibrium). Density impulse is evaluated at that same $O/F$.}
+  \label{tab:compare}
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    Pair & $O/F$ & $I_{sp}$ (s) & $v_e$ (m/s) & $c^*$ (m/s) & $T_c$ (K) & $\rho I_{sp}$ (kg\,s/m$^3$) \\
+    \midrule
+    RP-1/LOX    & 2.6 & 343.8 & 3372 & 1795 & 3679 & 352\,300 \\
+    CH$_4$/LOX  & 3.3 & 354.1 & 3472 & 1848 & 3539 & 289\,300 \\
+    LH$_2$/LOX  & 4.5 & 441.5 & 4329 & 2398 & 3134 & 134\,400 \\
+    MMH/N$_2$O$_4$ & 2.3 & 329.0 & 3226 & 1730 & 3393 & 396\,500 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/compare.png}
+  \caption{The data of \autoref{tab:compare} as bar charts: vacuum $I_{sp}$, density impulse, chamber temperature and characteristic velocity for the four pairs.}
+  \label{fig:compare}
+\end{figure}
+
+\section{Validation}
+\label{sec:validation}
+The test suite has two kinds of checks. The first compares \texttt{propwrap} with RocketCEA's own published reference cases (LOX/LH$_2$ at $P_c = 100$~psia and $\varepsilon = 40$, for $O/F$ from 2 to 8). The values agree to machine precision. That is expected, since both go through the same CEA code, and it confirms that the wrapper does not alter the numbers. The second kind checks identities that must hold in the ideal model. For the RP-1/LOX optimum above, \autoref{tab:identity} shows that \autoref{eq:ve} and \autoref{eq:cf} hold: $C_{F,\mathrm{vac}}$ from CEA and $v_e/c^*$ computed from \texttt{propwrap}'s SI outputs agree to about twelve digits. Other tests cover the consistency of the stored pressures, ideal-gas density, and round-trips between units.
+
+\begin{table}[t]
+  \centering
+  \caption{Identity check for RP-1/LOX at $O/F = 2.6$, $P_c = 70$~bar, $\varepsilon = 20$.}
+  \label{tab:identity}
+  \begin{tabular}{lrl}
+    \toprule
+    Quantity & Value & Source \\
+    \midrule
+    $I_{sp}$ (vac, shifting) & 343.808~s & CEA \\
+    $v_e$ & 3371.60~m/s & $I_{sp}\,g_0$, \autoref{eq:ve} \\
+    $c^*$ & 1795.40~m/s & CEA \\
+    $C_{F,\mathrm{vac}}$ & 1.87791 & CEA \\
+    $v_e / c^*$ & 1.87791 & \autoref{eq:cf} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+It is worth being clear about what this does not show. The tests establish that \texttt{propwrap} reproduces CEA and keeps units consistent. They do not say anything about delivered engine performance, which includes losses that ideal theory leaves out. The Cantera cross-check is also not expected to match CEA exactly, because it covers only the major species.
+
+\section{Limitations}
+Results are ideal theoretical values and are not flight-certified. Accuracy is bounded by CEA's thermodynamic data and by the equilibrium and frozen-flow idealizations. At the moment the library has been used mainly by its author, so the interface has had little outside testing.
+
+\section{Availability}
+The source is at \url{https://github.com/shanthoshkv/propwrap} and the package installs with \texttt{pip install propwrap}. It is released under the MIT license. The repository includes documentation and a validation report.
+
+\section*{Use of generative AI}
+I used generative AI from Anthropic through the Claude Code agent. Claude Sonnet 5.5 wrote most of the library code, tests and documentation. Claude Opus 5.5 then reviewed that code and made a number of accuracy improvements. Claude was also used to help draft and edit this manuscript. I reviewed and tested the output, checked the numerical results against RocketCEA and the cited references, and made the design decisions.
+
+\section*{Acknowledgements}
+This work received no funding.
+
+\begin{thebibliography}{9}
+\bibitem{gordon1994} S.~Gordon and B.~J. McBride. \emph{Computer Program for Calculation of Complex Chemical Equilibrium Compositions and Applications. I. Analysis}. NASA RP-1311, 1994.
+\bibitem{mcbride1996} B.~J. McBride and S.~Gordon. \emph{Computer Program for Calculation of Complex Chemical Equilibrium Compositions and Applications. II. Users Manual and Program Description}. NASA RP-1311, 1996.
+\bibitem{rocketcea} C.~Taylor. \emph{RocketCEA}, version 1.2.3. Python interface to NASA CEA. \url{https://github.com/sonofeft/RocketCEA}, documentation at \url{https://rocketcea.readthedocs.io/}. Accessed 23 November 2026.
+\bibitem{cantera} D.~G. Goodwin, H.~K. Moffat, I.~Schoegl, R.~L. Speth and B.~W. Weber. \emph{Cantera: An Object-oriented Software Toolkit for Chemical Kinetics, Thermodynamics, and Transport Processes}, version 3.2.0, 2025. \url{https://doi.org/10.5281/zenodo.17620923}.
+\bibitem{sutton2017} G.~P. Sutton and O.~Biblarz. \emph{Rocket Propulsion Elements}, 9th ed. Wiley, 2017.
+\end{thebibliography}
+\end{document}

@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use propwrap, please cite it."
+title: "propwrap: SI-native thermochemistry and first-cut sizing for liquid bipropellant rockets"
+version: 0.2.0
+date-released: 2026-10-20
+license: MIT
+repository-code: "https://github.com/shanthoshkv/propwrap"
+authors:
+  - given-names: Shanthosh
+    family-names: K V
+    affiliation: "RV College of Engineering, Bengaluru, India"
