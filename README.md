@@ -12,6 +12,7 @@ pip install propwrap
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/shanthoshkv/propwrap/blob/main/LICENSE)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/shanthoshkv/propwrap/blob/main/examples/quickstart.ipynb)
 [![Docs](https://img.shields.io/badge/docs-mkdocs-blue.svg)](https://shanthoshkv.github.io/propwrap/)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24476265-blue.svg)](https://doi.org/10.5281/zenodo.24476265)
 
 > **Scope:** propellants and mixture performance, plus first-cut thrust sizing, altitude and throttle tables — not detailed engine design (nozzle contours, injectors, cooling cycles).  
 > **Numbers:** ideal theoretical CEA unless you apply efficiency factors. **Not flight-certified.**  
@@ -506,6 +507,16 @@ Release steps: [docs/RELEASING.md](https://github.com/shanthoshkv/propwrap/blob/
 - **NASA CEA** — Gordon & McBride; NASA RP-1311  
 - **[RocketCEA](https://rocketcea.readthedocs.io/)** — Charlie Taylor / Applied Python  
 - **[Cantera](https://cantera.org/)**  
+
+---
+
+## Citation
+
+If you use propwrap in academic work, please cite the preprint:
+
+> Shanthosh K V (2026). *propwrap: a typed, SI-native Python interface to NASA CEA for liquid bipropellant rocket thermochemistry.* Zenodo. https://doi.org/10.5281/zenodo.24476265
+
+GitHub's "Cite this repository" button reads [`CITATION.cff`](CITATION.cff).
 
 ---
 

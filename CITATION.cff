@@ -9,3 +9,13 @@ authors:
   - given-names: Shanthosh
     family-names: K V
     affiliation: "RV College of Engineering, Bengaluru, India"
+preferred-citation:
+  type: generic
+  title: "propwrap: a typed, SI-native Python interface to NASA CEA for liquid bipropellant rocket thermochemistry"
+  authors:
+    - given-names: Shanthosh
+      family-names: K V
+  year: 2026
+  doi: 10.5281/zenodo.24476265
+  publisher:
+    name: Zenodo
